@@ -2632,6 +2632,7 @@ BOOL wined3d_adapter_init(struct wined3d_adapter *adapter, unsigned int ordinal,
 void wined3d_adapter_cleanup(struct wined3d_adapter *adapter);
 BOOL wined3d_get_primary_adapter_luid(LUID *luid);
 
+bool wined3d_adapter_vk_is_software(struct wined3d_adapter *adapter);
 struct wined3d_adapter *wined3d_adapter_vk_create(unsigned int ordinal,
         unsigned int wined3d_creation_flags);
 
@@ -3268,6 +3269,19 @@ struct wined3d_resource_ops
     HRESULT (*resource_sub_resource_unmap)(struct wined3d_resource *resource, unsigned int sub_resource_idx);
 };
 
+bool wined3d_shared_vk_resource_pinned(struct wined3d_resource *resource);
+bool wined3d_shared_legacy_enabled(void);
+bool wined3d_shared_legacy_resource(const struct wined3d_resource *resource);
+/* One complete command is the atomic publication/consumption unit. */
+struct wined3d_shared_access
+{
+    struct wined3d_resource *resources[16];
+    unsigned int count;
+    const char *operation;
+};
+bool wined3d_shared_access_begin(struct wined3d_shared_access *access);
+void wined3d_shared_access_end(struct wined3d_shared_access *access);
+
 struct wined3d_resource
 {
     LONG ref;
@@ -3689,6 +3703,7 @@ struct wined3d_device_context
     const struct wined3d_device_context_ops *ops;
     struct wined3d_device *device;
     struct wined3d_state *state;
+    bool legacy_shared_pending;
 };
 
 struct wined3d_cs
