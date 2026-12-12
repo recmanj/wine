@@ -285,7 +285,7 @@ static NTSTATUS bluetooth_gatt_service_get_characteristics( struct bluetooth_gat
     /* count tells the caller how many there are, but only the ones that fit were written. */
     irp->IoStatus.Information = offsetof( struct winebth_le_device_get_gatt_characteristics_params,
                                           characteristics[min( chars->count, capacity )] );
-    if (chars->count > rem)
+    if (chars->count > capacity)
         status = STATUS_MORE_ENTRIES;
     return status;
 }
