@@ -1,0 +1,70 @@
+name: Build Wine for Rouvy
+
+on:
+  push:
+    branches: [security-fixes]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'recmanj/wine' && github.ref == 'refs/heads/security-fixes' && !github.event.deleted
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 360
+    env:
+      PREFIX: /opt/wine-rouvy
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install build dependencies
+        run: |
+          sed -i 's/^# deb-src/deb-src/' /etc/apt/sources.list
+          apt-get update
+          apt-get build-dep -y wine
+          apt-get install -y git xz-utils gcc-mingw-w64 libdbus-1-dev
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Configure
+        run: |
+          mkdir build
+          cd build
+          ../configure --prefix="$PREFIX" --enable-archs=x86_64,i386 \
+            --disable-tests CFLAGS=-O2 CROSSCFLAGS=-O2
+          grep -q 'define SONAME_LIBDBUS_1' include/config.h || {
+            echo 'D-Bus not found, Bluetooth would be missing' >&2
+            exit 1
+          }
+
+      - name: Build
+        run: make -C build -j"$(nproc)"
+
+      - name: Stage and check
+        run: |
+          make -C build install-lib DESTDIR="$PWD/stage"
+          root="stage$PREFIX"
+          "$root/bin/wine" --version
+          test -x "$root/bin/wineserver"
+          for f in x86_64-windows/winebth.sys x86_64-windows/ntdll.dll i386-windows/ntdll.dll x86_64-unix/ntdll.so; do
+            test -f "$root/lib/wine/$f" || { echo "missing $f" >&2; exit 1; }
+          done
+          echo "Wine source: $GITHUB_SHA" > "$root/VERSION"
+
+      - name: Pack
+        run: |
+          tar -C stage/opt -cJf wine.tar.xz wine-rouvy
+          sha256sum wine.tar.xz > wine.tar.xz.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wine-rouvy-${{ github.sha }}
+          path: |
+            wine.tar.xz
+            wine.tar.xz.sha256
+          compression-level: 0
+          if-no-files-found: error
